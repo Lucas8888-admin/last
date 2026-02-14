@@ -1,0 +1,154 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import defaultPosts from "../data/default-posts.json";
+
+const serialized = JSON.stringify(defaultPosts);
+---
+<BaseLayout title="博客留言板 | 首页" description="一个支持 D1 留言的 Astro 留言板">
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">博客留言</span>
+        <h1 class="panel-title">你好。今天想留什么博客留言？</h1>
+        <p class="panel-subtitle">在这里写下你的想法，留言将立即发布到下方列表。</p>
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <a class="button secondary" href="/editor">进入留言编辑</a>
+        <a class="button" href="/post?id=welcome">查看精选留言</a>
+      </div>
+    </div>
+
+    <div class="message-box">
+      <textarea id="quick-message" class="message-input" placeholder="写下你的留言…"></textarea>
+      <div class="message-tools">
+        <div class="chip-list">
+          <span class="chip">新增留言</span>
+          <span class="chip">公开讨论</span>
+          <span class="chip">反馈建议</span>
+          <span class="chip">今日话题</span>
+        </div>
+        <button id="quick-submit" class="button" type="button">发布留言</button>
+      </div>
+      <span id="quick-status" class="meta">提示：标题与摘要将自动生成。</span>
+    </div>
+  </section>
+
+
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">最新留言</span>
+        <h2 style="margin: 8px 0 0;">留言板</h2>
+      </div>
+      <div class="meta">
+        <span>共 <span id="post-count">0</span> 条</span>
+      </div>
+    </div>
+    <div id="post-grid" class="grid"></div>
+  </section>
+
+  <script is:inline>
+    const defaultPosts = {serialized};
+
+    const fetchPosts = async () => {
+      try {
+        const response = await fetch("/api/posts", { cache: "no-store" });
+        if (!response.ok) throw new Error("请求失败");
+        const data = await response.json();
+        return Array.isArray(data) && data.length ? data : defaultPosts;
+      } catch {
+        return defaultPosts;
+      }
+    };
+
+
+    const renderPosts = (posts) => {
+      const grid = document.getElementById("post-grid");
+      const countEl = document.getElementById("post-count");
+      if (!grid || !countEl) return;
+      grid.innerHTML = "";
+      countEl.textContent = String(posts.length);
+      posts.forEach((post) => {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="meta">
+            <span>${post.date}</span>
+            ${post.tags.map((tag) => `<span class="badge">${tag}</span>`).join("")}
+          </div>
+          <h3>${post.title}</h3>
+          <p>${post.summary}</p>
+          <a class="button ghost" href="/post?id=${post.id}">查看留言</a>
+        `;
+        grid.appendChild(card);
+      });
+    };
+
+    const autoSummary = (message) => {
+      if (!message) return "";
+      const trimmed = message.trim();
+      return trimmed.length > 60 ? `${trimmed.slice(0, 60)}...` : trimmed;
+    };
+
+    const quickInput = document.getElementById("quick-message");
+    const quickSubmit = document.getElementById("quick-submit");
+    const quickStatus = document.getElementById("quick-status");
+
+    const setQuickStatus = (text) => {
+      if (!quickStatus) return;
+      quickStatus.textContent = text;
+    };
+
+    const postQuickMessage = async () => {
+      if (!(quickInput instanceof HTMLTextAreaElement)) return;
+      const content = quickInput.value.trim();
+      if (!content) {
+        setQuickStatus("请先输入留言内容。");
+        return;
+      }
+      if (quickSubmit instanceof HTMLButtonElement) {
+        quickSubmit.disabled = true;
+        quickSubmit.textContent = "发布中...";
+      }
+      setQuickStatus("正在发布留言...");
+      const payload = {
+        title: "新留言",
+        summary: autoSummary(content),
+        content,
+        tags: ["留言"],
+        date: new Date().toISOString().slice(0, 10),
+      };
+      try {
+        const response = await fetch("/api/posts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) throw new Error("发布失败");
+        quickInput.value = "";
+        setQuickStatus("留言已发布。");
+        const posts = await fetchPosts();
+        renderPosts(posts);
+      } catch {
+        setQuickStatus("发布失败，请稍后重试。");
+      } finally {
+        if (quickSubmit instanceof HTMLButtonElement) {
+          quickSubmit.disabled = false;
+          quickSubmit.textContent = "发布留言";
+        }
+      }
+    };
+
+    if (quickSubmit instanceof HTMLButtonElement) {
+      quickSubmit.addEventListener("click", postQuickMessage);
+    }
+
+    fetchPosts().then(renderPosts);
+  </script>
+</BaseLayout>
+
+
+
+
